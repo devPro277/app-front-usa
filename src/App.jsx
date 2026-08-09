@@ -7,6 +7,7 @@ import AdminLayout from "./layouts/AdminLayout";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminMarket from "./pages/admin/AdminMarket";
 import AdminStudents from "./pages/admin/AdminStudents";
+import AdminTeachers from "./pages/admin/AdminTeachers";
 import AdminGroups from "./pages/admin/AdminGroups";
 
 // Student sahifalari
@@ -28,7 +29,7 @@ export default function App() {
           <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="market" element={<AdminMarket />} />
           <Route path="students" element={<AdminStudents />} />
-          <Route path="teachers" element={<div>Ustozlar Sahifasi</div>} />
+          <Route path="teachers" element={<AdminTeachers />} />
           <Route path="groups" element={<AdminGroups />} />
         </Route>
       </Route>

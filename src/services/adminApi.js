@@ -1,4 +1,4 @@
-import * as API from './api';
+import api from './api';
 import { MOCK_PRODUCTS } from './mockDatabase';
 
 // ==========================================
@@ -52,7 +52,7 @@ const setStored = (key, value) => {
 // ==========================================
 export const getProducts = async () => {
   try {
-    const response = await API.get('/products');
+    const response = await api.get('/products');
     const resData = response?.data ?? response;
 
     if (Array.isArray(resData)) return resData;
@@ -84,7 +84,7 @@ export const addProduct = async (productData) => {
   };
 
   try {
-    const res = await API.post('/products', payload);
+    const res = await api.post('/products', payload);
     return res?.data?.data || res?.data || res;
   } catch (error) {
     console.warn("⚠️ Backend ishlamadi, LocalStorage ga qo'shilmoqda:", error.message);
@@ -111,7 +111,7 @@ export const updateProduct = async (id, productData) => {
   };
 
   try {
-    const res = await API.put(`/products/${cleanId}`, payload);
+    const res = await api.put(`/products/${cleanId}`, payload);
     return res?.data?.data || res?.data || res;
   } catch (error) {
     console.warn("⚠️ Backend update ishlamadi, LocalStorage yangilanmoqda");
@@ -125,7 +125,7 @@ export const updateProduct = async (id, productData) => {
 export const deleteProduct = async (id) => {
   const cleanId = typeof id === 'object' ? (id._id || id.id) : id;
   try {
-    const res = await API.del(`/products/${cleanId}`);
+    const res = await api.delete(`/products/${cleanId}`);
     return res?.data || true;
   } catch (error) {
     console.warn("⚠️ Backend delete ishlamadi, LocalStorage dan o'chirilmoqda");
@@ -141,7 +141,7 @@ export const deleteProduct = async (id) => {
 // ==========================================
 export const getGroups = async () => {
   try {
-    const res = await API.get('/groups');
+    const res = await api.get('/groups');
     const rawData = res?.data?.data || res?.data || res;
     if (Array.isArray(rawData)) return rawData;
   } catch (error) {
@@ -158,7 +158,7 @@ export const addGroup = async (groupData) => {
   };
 
   try {
-    const res = await API.post('/groups', payload);
+    const res = await api.post('/groups', payload);
     return res?.data?.data || res?.data || res;
   } catch (error) {
     const current = getStored('unisphere_groups', DEFAULT_GROUPS);
@@ -174,7 +174,7 @@ export const createGroup = addGroup;
 export const updateGroup = async (id, groupData) => {
   const cleanId = typeof id === 'object' ? (id._id || id.id) : id;
   try {
-    const res = await API.put(`/groups/${cleanId}`, groupData);
+    const res = await api.put(`/groups/${cleanId}`, groupData);
     return res?.data?.data || res?.data || res;
   } catch (error) {
     const current = getStored('unisphere_groups', DEFAULT_GROUPS);
@@ -187,7 +187,7 @@ export const updateGroup = async (id, groupData) => {
 export const deleteGroup = async (id) => {
   const cleanId = typeof id === 'object' ? (id._id || id.id) : id;
   try {
-    await API.del(`/groups/${cleanId}`);
+    await api.delete(`/groups/${cleanId}`);
     return true;
   } catch (error) {
     const current = getStored('unisphere_groups', DEFAULT_GROUPS);
@@ -203,7 +203,7 @@ export const deleteGroup = async (id) => {
 export const getTeachers = async () => {
   let teachers = [];
   try {
-    const res = await API.get('/teachers');
+    const res = await api.get('/teachers');
     const rawData = res?.data?.data || res?.data || res;
     if (Array.isArray(rawData)) teachers = rawData;
   } catch (error) {
@@ -232,7 +232,7 @@ export const getTeachers = async () => {
 
 export const addTeacher = async (teacherData) => {
   try {
-    const res = await API.post('/teachers', teacherData);
+    const res = await api.post('/teachers', teacherData);
     return res?.data?.data || res?.data || res;
   } catch (error) {
     const current = getStored('unisphere_teachers', DEFAULT_TEACHERS);
@@ -246,7 +246,7 @@ export const addTeacher = async (teacherData) => {
 export const updateTeacher = async (id, teacherData) => {
   const cleanId = typeof id === 'object' ? (id._id || id.id) : id;
   try {
-    const res = await API.put(`/teachers/${cleanId}`, teacherData);
+    const res = await api.put(`/teachers/${cleanId}`, teacherData);
     return res?.data?.data || res?.data || res;
   } catch (error) {
     const current = getStored('unisphere_teachers', DEFAULT_TEACHERS);
@@ -259,7 +259,7 @@ export const updateTeacher = async (id, teacherData) => {
 export const deleteTeacher = async (id) => {
   const cleanId = typeof id === 'object' ? (id._id || id.id) : id;
   try {
-    await API.del(`/teachers/${cleanId}`);
+    await api.delete(`/teachers/${cleanId}`);
     return true;
   } catch (error) {
     const current = getStored('unisphere_teachers', DEFAULT_TEACHERS);
@@ -294,7 +294,7 @@ const formatStudent = (s) => {
 
 export const getStudents = async () => {
   try {
-    const res = await API.get('/students');
+    const res = await api.get('/students');
     const rawData = res?.data?.data || res?.data || res;
     if (Array.isArray(rawData)) {
       return rawData.map(formatStudent);
@@ -316,7 +316,7 @@ export const addStudent = async (studentData) => {
   };
 
   try {
-    const res = await API.post('/students', payload);
+    const res = await api.post('/students', payload);
     const created = res?.data?.data || res?.data || res;
     return formatStudent(created);
   } catch (error) {
@@ -341,7 +341,7 @@ export const updateStudent = async (id, studentData) => {
   };
 
   try {
-    const res = await API.put(`/students/${cleanId}`, payload);
+    const res = await api.put(`/students/${cleanId}`, payload);
     const updated = res?.data?.data || res?.data || res;
     return formatStudent(updated);
   } catch (error) {
@@ -370,8 +370,7 @@ export const adjustStudentPoints = async (studentId, pointsDelta) => {
   const delta = Number(pointsDelta) || 0;
 
   try {
-    // 🟢 Atomar PATCH so'rovi yuboramiz
-    const res = await API.patch(`/students/${cleanId}/xp`, { amount: delta });
+    const res = await api.patch(`/students/${cleanId}/xp`, { amount: delta });
     const updated = res?.data?.data || res?.data || res;
     return formatStudent(updated);
   } catch (error) {
@@ -392,7 +391,7 @@ export const deleteStudent = async (studentId) => {
   const cleanId = typeof studentId === 'object' ? (studentId._id || studentId.id) : studentId;
 
   try {
-    await API.del(`/students/${cleanId}`);
+    await api.delete(`/students/${cleanId}`);
     return true;
   } catch (error) {
     console.warn("⚠️ Backend delete ishlamadi, LocalStorage dan o'chirilmoqda");
@@ -408,7 +407,7 @@ export const deleteStudent = async (studentId) => {
 // ==========================================
 export const getAdminStats = async () => {
   try {
-    const res = await API.get('/students/admin/stats');
+    const res = await api.get('/students/admin/stats');
     if (res && res.totalStudents !== undefined) return res;
   } catch (e) {
     console.warn("⚠️ Backend stats API ishlamadi, dinamik hisoblanmoqda");
