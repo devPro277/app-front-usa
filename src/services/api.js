@@ -1,4 +1,4 @@
- import axios from 'axios';
+import axios from 'axios';
 
 // Render backend bazaviy manzili
 const API_URL = 'https://usa-backend-7teh.onrender.com/api';
@@ -25,14 +25,44 @@ api.interceptors.request.use(
 // ==========================================
 // 1. TALABALAR (STUDENTS) API
 // ==========================================
-export const getStudentProfile = (telegramId) => {
-  if (telegramId) {
-    return api.get(`/students/profile/${telegramId}`);
+// Telegram ID'ni topish: WebApp -> initData -> ?telegram_id= (faqat test) -> localStorage
+export const getTelegramId = () => {
+  const tg = window.Telegram?.WebApp;
+
+  const direct = tg?.initDataUnsafe?.user?.id;
+  if (direct) return String(direct);
+
+  try {
+    const user = tg?.initData ? new URLSearchParams(tg.initData).get('user') : null;
+    const id = user ? JSON.parse(user)?.id : null;
+    if (id) return String(id);
+  } catch (_) { /* e'tiborsiz */ }
+
+  const fromUrl = new URLSearchParams(window.location.search).get('telegram_id');
+  if (fromUrl) {
+    localStorage.setItem('unisphere_telegram_id', fromUrl);
+    return fromUrl;
   }
-  return api.get('/students/profile');
+  return localStorage.getItem('unisphere_telegram_id') || null;
 };
 
-export const getStudentByTelegramId = (telegramId) => api.get(`/students/telegram/${telegramId}`);
+// Backendda mavjud route: GET /api/students/telegram/:telegramId
+export const getStudentByTelegramId = (telegramId) =>
+  api.get(`/students/telegram/${encodeURIComponent(telegramId)}`);
+
+// ID berilmasa, o'zi Telegram'dan oladi (Profile.jsx argumentsiz chaqirardi -> 400 xatosi shundan edi)
+export const getStudentProfile = (telegramId = getTelegramId()) => {
+  if (!telegramId) {
+    const err = new Error("Telegram ID topilmadi. Mini App botdagi web_app tugmasi orqali ochilishi kerak.");
+    err.code = 'NO_TELEGRAM_ID';
+    return Promise.reject(err);
+  }
+  return getStudentByTelegramId(telegramId);
+};
+
+// Guruh reytingi uchun (Profile.jsx shuni qidirardi, lekin u yo'q edi)
+export const getLeaderboard = (group) => api.get('/students', { params: group ? { group } : {} });
+export const getStudents = getLeaderboard;
 export const getStudentById = (id) => api.get(`/students/${id}`);
 export const createStudent = (data) => api.post('/students', data);
 export const updateStudent = (id, data) => api.put(`/students/${id}`, data);

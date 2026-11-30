@@ -1,22 +1,24 @@
-import * as API from './api';
+import api, { getStudentByTelegramId, getTelegramId } from './api';
 
-// Telegram WebApp yoki LocalStorage'dan o'quvchi telefon raqami / ID'sini olish
-export const getCurrentStudentId = () => {
-  // Telegram WebApp orqali kirgan bo'lsa
-  if (window.Telegram?.WebApp?.initDataUnsafe?.user) {
-    return window.Telegram.WebApp.initDataUnsafe.user.id;
-  }
-  // Test/Demo rejimida saqlangan student ID
-  return localStorage.getItem('unisphere_student_id') || '1'; 
-};
+export { getTelegramId };
 
-// 1. Joriy o'quvchining profili va balansini olish
+// Eski nom bilan ham ishlasin
+export const getCurrentStudentId = getTelegramId;
+
+// 1. Joriy o'quvchining profili
 export const getStudentProfile = async () => {
-  const studentId = getCurrentStudentId();
+  const telegramId = getTelegramId();
+
+  if (!telegramId) {
+    const err = new Error('Telegram ID topilmadi. Mini App bot ichidagi web_app tugmasi orqali ochilishi kerak.');
+    err.code = 'NO_TELEGRAM_ID';
+    throw err;
+  }
+
   try {
-    const res = await API.get(`/students/${studentId}`);
-    const data = res?.data?.data || res?.data || res;
-    
+    const res = await getStudentByTelegramId(telegramId);
+    const data = res?.data?.data || res?.data;
+
     const xp = Number(data.xp ?? data.points ?? 0);
     let tier = 'Bronze';
     if (xp >= 500) tier = 'Gold';
@@ -24,71 +26,43 @@ export const getStudentProfile = async () => {
 
     return {
       id: data._id || data.id,
-      name: data.fullName || data.name || "Test O'quvchi",
-      phone: data.phone || '+998 90 123 45 67',
-      group: data.group || 'Frontend React-01',
-      xp: xp,
-      tier: tier,
-      rank: data.rank || 1,
-      totalGroupStudents: data.totalGroupStudents || 10,
+      telegramId,
+      name: data.fullName || data.name || "O'quvchi",
+      phone: data.phone,
+      group: data.group,
+      xp,
+      tier,
+      rank: data.rank,
+      totalGroupStudents: data.totalGroupStudents,
     };
   } catch (error) {
-    console.warn("⚠️ O'quvchi ma'lumotlarini yuklashda xatolik, fallback ishlatilmoqda:", error);
-    return {
-      id: '1',
-      name: "Test O'quvchi",
-      phone: '+998 90 123 45 67',
-      group: 'Frontend React-01',
-      xp: 250,
-      tier: 'Silver',
-      rank: 1,
-      totalGroupStudents: 10,
-    };
-  }
-};
-
-// 2. Guruh reytingi (Leaderboard) - TOP 10
-export const getGroupLeaderboard = async (groupName) => {
-  try {
-    const res = await API.get(`/students?group=${encodeURIComponent(groupName || '')}`);
-    const rawData = res?.data?.data || res?.data || res;
-    
-    if (Array.isArray(rawData)) {
-      return rawData
-        .map((s) => ({
-          id: s._id || s.id,
-          name: s.fullName || s.name,
-          xp: Number(s.xp ?? s.points ?? 0),
-        }))
-        .sort((a, b) => b.xp - a.xp);
+    if (error?.response?.status === 404) {
+      const err = new Error("Siz hali talaba sifatida bog'lanmagansiz, admin bilan bog'laning.");
+      err.code = 'NOT_LINKED';
+      throw err;
     }
-  } catch (error) {
-    console.warn("⚠️ Leaderboard yuklashda xatolik:", error);
-  }
-  
-  // Fallback mock ma'lumotlar
-  return [
-    { id: '1', name: 'Abduvaliyeva ...', xp: 17600 },
-    { id: '2', name: 'Islombek', xp: 1288 },
-    { id: '3', name: 'Izzatilla', xp: 1080 },
-    { id: '4', name: "Azizbek Mashrabov Mashxur o'g'li", xp: 430 },
-    { id: '5', name: 'Aziza', xp: 280 },
-    { id: '6', name: 'Asilbek Mashrabov', xp: 110 },
-  ];
-};
-
-// 3. Do'kondan mahsulot xarid qilish
-export const buyProduct = async (productId, xpCost) => {
-  const studentId = getCurrentStudentId();
-  try {
-    const res = await API.post('/orders', {
-      studentId,
-      productId,
-      xpCost,
-    });
-    return res?.data || { success: true };
-  } catch (error) {
-    console.error("Xarid qilishda xatolik:", error);
     throw error;
   }
+};
+
+// 2. Guruh reytingi
+export const getGroupLeaderboard = async (groupName) => {
+  const res = await api.get(`/students?group=${encodeURIComponent(groupName || '')}`);
+  const rawData = res?.data?.data || res?.data;
+  if (!Array.isArray(rawData)) return [];
+  return rawData
+    .map((s) => ({
+      id: s._id || s.id,
+      name: s.fullName || s.name,
+      xp: Number(s.xp ?? s.points ?? 0),
+    }))
+    .sort((a, b) => b.xp - a.xp);
+};
+
+// 3. Do'kondan xarid
+// DIQQAT: backendda /api/orders route ulanmagan (server.js'da yo'q). Pastdagi 404 beradi.
+export const buyProduct = async (productId, xpCost) => {
+  const studentId = getTelegramId();
+  const res = await api.post('/orders', { studentId, productId, xpCost });
+  return res?.data || { success: true };
 };

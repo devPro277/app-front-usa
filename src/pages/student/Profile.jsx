@@ -23,20 +23,29 @@ export default function Profile() {
   const [student, setStudent] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const fetchData = async () => {
     try {
       setLoading(true);
 
-      // 1. Profil ma'lumotlarini olish
-      const getProfileFn = API.getStudentProfile || API.getMe;
+      // 1. Profil ma'lumotlarini olish (Telegram ID bilan)
+      setError('');
       let rawProfile = null;
-      if (typeof getProfileFn === 'function') {
+      const telegramId = API.getTelegramId();
+      if (!telegramId) {
+        setError("Telegram ID topilmadi. Ilovani botdagi '🚀 Web App Profil' tugmasi orqali oching.");
+      } else {
         try {
-          const res = await getProfileFn();
+          const res = await API.getStudentProfile(telegramId);
           rawProfile = res?.data?.data || res?.data || res;
         } catch (e) {
           console.warn("Profil API xatosi:", e);
+          setError(
+            e?.response?.status === 404
+              ? "Siz hali talaba sifatida bog'lanmagansiz. Botda telefon raqamingizni yuboring yoki admin bilan bog'laning."
+              : e?.response?.data?.message || e.message || "Profilni yuklab bo'lmadi."
+          );
         }
       }
 
@@ -57,7 +66,7 @@ export default function Profile() {
       };
 
       // 2. Leaderboard ma'lumotlarini olish (Guruh bo'yicha)
-      const getBoardFn = API.getLeaderboard || API.getStudents;
+      const getBoardFn = API.getLeaderboard;
       let boardRes = [];
       if (typeof getBoardFn === 'function') {
         try {
@@ -115,6 +124,12 @@ export default function Profile() {
 
   return (
     <div className="flex flex-col gap-5 px-4 pb-6 pt-4">
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-600 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400">
+          {error}
+        </div>
+      )}
+
       {/* Profil kartasi */}
       <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center justify-between">
