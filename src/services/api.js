@@ -17,6 +17,15 @@ api.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+
+    // /students/profile ni qaysi komponent chaqirmasin, Telegram ID har doim qo'shib yuboriladi
+    const url = String(config.url || '');
+    if (url.startsWith('/students/profile') && !url.includes('telegram_id')) {
+      const tgId = getTelegramId();
+      if (tgId) {
+        config.params = { ...(config.params || {}), telegram_id: tgId };
+      }
+    }
     return config;
   },
   (error) => Promise.reject(error)
