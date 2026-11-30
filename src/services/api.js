@@ -1,4 +1,4 @@
-import axios from 'axios';
+ import axios from 'axios';
 
 // Render backend bazaviy manzili
 const API_URL = 'https://usa-backend-7teh.onrender.com/api';
