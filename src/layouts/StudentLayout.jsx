@@ -19,7 +19,9 @@ export default function StudentLayout() {
         tg.expand();
       }
 
-      const rawProfile = await getStudentProfile();
+      // getStudentProfile axios javobini qaytaradi: {data: {success, data: {...talaba}}}
+      const res = await getStudentProfile();
+      const rawProfile = res?.data?.data || res?.data || res;
 
       if (rawProfile && (rawProfile._id || rawProfile.id)) {
         const profileData = {
@@ -37,7 +39,11 @@ export default function StudentLayout() {
       }
     } catch (err) {
       console.error("Profil yuklashda xatolik:", err);
-      setErrorState(err.response?.data?.message || err.message || "Server bilan aloqa uzildi");
+      setErrorState(
+        err.response?.status === 404
+          ? "Siz hali talaba sifatida bog'lanmagansiz. Botda telefon raqamingizni yuboring yoki admin bilan bog'laning."
+          : err.response?.data?.message || err.message || "Server bilan aloqa uzildi"
+      );
     } finally {
       setLoading(false);
     }
