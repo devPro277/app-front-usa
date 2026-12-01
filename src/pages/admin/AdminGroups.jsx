@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   getTeachers,
   getGroups,
+  addTeacher,
   addGroup,
   updateGroup,
   deleteGroup,
@@ -10,6 +11,7 @@ import {
 import Modal from '../../components/admin/Modal';
 import ConfirmDialog from '../../components/admin/ConfirmDialog';
 import GroupForm from '../../components/admin/GroupForm';
+import TeacherForm from '../../components/admin/TeacherForm';
 import GroupAccordion from '../../components/admin/GroupAccordion';
 
 export default function AdminGroups() {
@@ -20,6 +22,7 @@ export default function AdminGroups() {
   const [error, setError] = useState(null);
 
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
+  const [isTeacherModalOpen, setIsTeacherModalOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState(null);
   const [deletingGroup, setDeletingGroup] = useState(null);
 
@@ -91,6 +94,27 @@ export default function AdminGroups() {
     }
   }
 
+  async function handleTeacherSubmit(values) {
+    setIsSubmitting(true);
+    try {
+      await addTeacher(values);
+
+      // Ro'yxatni darhol yangilaymiz: GroupForm dagi ustozlar dropdown'i shu state'dan oziqlanadi
+      const t = await getTeachers();
+      setTeachers(Array.isArray(t) ? t : []);
+
+      setIsTeacherModalOpen(false);
+      showToast("Yangi ustoz muvaffaqiyatli qo'shildi!");
+    } catch (err) {
+      console.error("Ustozni saqlashda xatolik:", err);
+      const msg = err?.response?.data?.message || err?.message || "Ustozni saqlab bo'lmadi";
+      showToast(msg, "error");
+      throw new Error(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   async function handleDeleteGroupConfirm() {
     setIsSubmitting(true);
     try {
@@ -129,15 +153,23 @@ export default function AdminGroups() {
             Guruhlar ro'yxati va ularga biriktirilgan ustozlar boshqaruvi
           </p>
         </div>
-        <button
-          onClick={() => {
-            setEditingGroup(null);
-            setIsGroupModalOpen(true);
-          }}
-          className="rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-md transition-colors hover:bg-orange-600 active:scale-95"
-        >
-          + Yangi guruh
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setIsTeacherModalOpen(true)}
+            className="rounded-xl border border-orange-500 bg-white px-4 py-2.5 text-sm font-semibold text-orange-600 transition-colors hover:bg-orange-50 active:scale-95 dark:bg-transparent dark:text-orange-400 dark:hover:bg-orange-500/10"
+          >
+            + Yangi ustoz
+          </button>
+          <button
+            onClick={() => {
+              setEditingGroup(null);
+              setIsGroupModalOpen(true);
+            }}
+            className="rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-md transition-colors hover:bg-orange-600 active:scale-95"
+          >
+            + Yangi guruh
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -189,6 +221,20 @@ export default function AdminGroups() {
             setIsGroupModalOpen(false);
             setEditingGroup(null);
           }}
+          isSubmitting={isSubmitting}
+        />
+      </Modal>
+
+      {/* New Teacher Modal */}
+      <Modal
+        open={isTeacherModalOpen}
+        onClose={() => setIsTeacherModalOpen(false)}
+        title="Yangi ustoz qo'shish"
+      >
+        <TeacherForm
+          initialValues={null}
+          onSubmit={handleTeacherSubmit}
+          onCancel={() => setIsTeacherModalOpen(false)}
           isSubmitting={isSubmitting}
         />
       </Modal>
