@@ -5,13 +5,22 @@ import { getStudents, getTeachers, getGroups } from '../../services/api';
 const DATA_CHANGED_EVENT = 'admin:data-changed';
 const REFRESH_MS = 10000;
 
+const LIST_KEYS = ['data', 'students', 'result', 'items'];
+
+function pickList(obj) {
+  if (Array.isArray(obj)) return obj;
+  if (!obj || typeof obj !== 'object') return null;
+  for (const key of LIST_KEYS) {
+    if (Array.isArray(obj[key])) return obj[key];
+  }
+  return null;
+}
+
 // Backend javobi { success, data: [...] } shaklida keladi.
-// Axios response, { success, data } yoki to'g'ridan-to'g'ri massiv — uchalasini ham o'qiydi.
+// Axios response, { success, data }, { students: [...] } yoki to'g'ridan-to'g'ri massiv — hammasini o'qiydi.
 function toList(res) {
   const body = res && !Array.isArray(res) && res.data !== undefined ? res.data : res;
-  if (Array.isArray(body)) return body;
-  if (Array.isArray(body?.data)) return body.data;
-  return [];
+  return pickList(body) || pickList(body?.data) || [];
 }
 
 // O'quvchi hujjatida XP maydoni nomi boshqacha bo'lsa, faqat shu yerni o'zgartiring

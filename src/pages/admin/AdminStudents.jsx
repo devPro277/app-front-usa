@@ -2,8 +2,22 @@ import React, { useState, useEffect } from "react";
 import toast, { Toaster } from "react-hot-toast";
 import API from "../../api";
 
+// Backend javobi { success, data: [...] } shaklida keladi (axios response yoki to'g'ridan-to'g'ri massiv ham bo'lishi mumkin)
+const extractList = (res) => {
+  const body = res?.data !== undefined ? res.data : res;
+  if (Array.isArray(body)) return body;
+  if (Array.isArray(body?.data)) return body.data;
+  if (Array.isArray(body?.groups)) return body.groups;
+  return [];
+};
+
+// Guruh nomlarini taqqoslashda bo'sh joy va harf registri e'tiborga olinmaydi
+const normName = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+
 export default function AdminStudents() {
   const [students, setStudents] = useState([]);
+  const [groups, setGroups] = useState([]); // /groups dan olinadigan tayyor guruhlar
+  const [groupsLoaded, setGroupsLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Form state'lari (Qo'shish va Tahrirlash uchun umumiy)
@@ -50,8 +64,23 @@ export default function AdminStudents() {
     }
   };
 
+  // 1.1 Guruhlarni yuklash (forma uchun tayyor select ro'yxati)
+  const fetchGroups = async () => {
+    try {
+      const res = await API.get("/groups");
+      setGroups(extractList(res));
+    } catch (error) {
+      console.error("Guruhlarni yuklashda xatolik:", error);
+      toast.error("Guruhlar ro'yxatini olib bo'lmadi!");
+      setGroups([]);
+    } finally {
+      setGroupsLoaded(true);
+    }
+  };
+
   useEffect(() => {
     fetchStudents();
+    fetchGroups();
   }, []);
 
   // 2. O'quvchi qo'shish yoki Tahrirlashni saqlash
@@ -108,12 +137,31 @@ export default function AdminStudents() {
     }
   };
 
+  // Select uchun guruh nomlari (takrorlarsiz, A-Z)
+  const groupNames = Array.from(
+    new Set(groups.map((g) => (g?.name || "").trim()).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+
+  // Eski yozuvdagi guruh nomini ("chess 01 ") ro'yxatdagi aniq nomga ("Chess 01") keltiradi
+  const canonicalGroupName = (raw) => {
+    const value = raw || "";
+    const key = normName(value);
+    if (!key) return "";
+    return groupNames.find((name) => normName(name) === key) || value;
+  };
+
+  // Tanlangan guruh ro'yxatda bo'lmasa (guruh o'chirilgan bo'lishi mumkin), qiymat yo'qolib qolmasligi uchun alohida variant
+  const groupOptions = groupNames.map((name) => ({ value: name, label: name }));
+  if (group && !groupNames.includes(group)) {
+    groupOptions.unshift({ value: group, label: `${group} (ro'yxatda yo'q)` });
+  }
+
   // 3. Tahrirlash rejimiga o'tkazish (Formaga ma'lumotlarni chiqarish)
   const handleEditClick = (student) => {
     setEditingId(student._id || student.id);
     setFullName(student.fullName || student.name || "");
     setPhone(student.phone || "");
-    setGroup(student.group || "");
+    setGroup(canonicalGroupName(student.group));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -249,13 +297,20 @@ export default function AdminStudents() {
           onChange={(e) => setPhone(e.target.value)}
           className="w-full md:w-1/3 border border-slate-700 bg-slate-800 p-3 rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:border-orange-500 text-sm"
         />
-        <input
-          type="text"
-          placeholder="Guruh (masalan: Frontend N1)"
+        <select
           value={group}
           onChange={(e) => setGroup(e.target.value)}
-          className="w-full md:w-1/4 border border-slate-700 bg-slate-800 p-3 rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:border-orange-500 text-sm"
-        />
+          className="w-full md:w-1/4 border border-slate-700 bg-slate-800 p-3 rounded-xl text-white focus:outline-none focus:border-orange-500 text-sm"
+        >
+          <option value="" className="bg-slate-800 text-white">
+            {groupNames.length > 0 || !groupsLoaded ? "Guruhni tanlang" : "Guruhlar mavjud emas"}
+          </option>
+          {groupOptions.map((opt) => (
+            <option key={opt.value} value={opt.value} className="bg-slate-800 text-white">
+              {opt.label}
+            </option>
+          ))}
+        </select>
 
         <div className="flex w-full md:w-auto gap-2">
           <button
@@ -280,6 +335,12 @@ export default function AdminStudents() {
           )}
         </div>
       </form>
+
+      {groupsLoaded && groupNames.length === 0 && (
+        <p className="-mt-4 text-xs font-medium text-amber-400">
+          Hozircha guruhlar yo'q. O'quvchi qo'shishdan oldin «Ustozlar va Guruhlar» sahifasida guruh yarating.
+        </p>
+      )}
 
       {/* Filter va Search */}
       <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-sm flex flex-col md:flex-row gap-3 justify-between items-center">

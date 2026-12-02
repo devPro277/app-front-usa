@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getTeachers,
   getGroups,
+  getStudents,
+  updateStudent,
   createTeacher,
   updateTeacher,
   deleteTeacher,
@@ -17,14 +19,29 @@ const DATA_CHANGED_EVENT = 'admin:data-changed';
 
 const getId = (item) => item?._id || item?.id || null;
 
+const LIST_KEYS = ['data', 'students', 'result', 'items'];
+
+function pickList(obj) {
+  if (Array.isArray(obj)) return obj;
+  if (!obj || typeof obj !== 'object') return null;
+  for (const key of LIST_KEYS) {
+    if (Array.isArray(obj[key])) return obj[key];
+  }
+  return null;
+}
+
 // Backend javobi { success, data: [...] } shaklida keladi.
-// Axios response, { success, data } yoki to'g'ridan-to'g'ri massiv — uchalasini ham o'qiydi.
+// Axios response, { success, data }, { students: [...] } yoki to'g'ridan-to'g'ri massiv — hammasini o'qiydi.
 function toList(res) {
   const body = res && !Array.isArray(res) && res.data !== undefined ? res.data : res;
-  if (Array.isArray(body)) return body;
-  if (Array.isArray(body?.data)) return body.data;
-  return [];
+  return pickList(body) || pickList(body?.data) || [];
 }
+
+// O'quvchi guruhga nom (string) orqali bog'langan: bo'sh joy va harf registri e'tiborga olinmaydi
+const normName = (value) => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+const studentName = (student) => student?.fullName || student?.name || '';
+const studentXp = (student) => student?.xp ?? student?.points ?? 0;
 
 const errMsg = (err, fallback) => err?.response?.data?.message || err?.message || fallback;
 
@@ -248,6 +265,87 @@ function Skeletons({ n }) {
   ));
 }
 
+function StudentsPanel({ students, failed }) {
+  return (
+    <div className="border-t border-gray-100 bg-gray-50/60 px-4 py-3 dark:border-slate-700 dark:bg-slate-900/40">
+      {failed ? (
+        <p className="py-2 text-center text-sm text-red-500">O'quvchilarni yuklab bo'lmadi</p>
+      ) : students.length === 0 ? (
+        <p className="py-2 text-center text-sm text-gray-400 dark:text-slate-500">
+          Bu guruhda hozircha o'quvchilar yo'q
+        </p>
+      ) : (
+        // Faqat ko'rish uchun: Tahrirlash/O'chirish tugmalari yo'q
+        <ul className="divide-y divide-gray-100 dark:divide-slate-700">
+          {students.map((student) => (
+            <li key={getId(student)} className="flex items-center justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-[#1B365D] dark:text-white">
+                  {studentName(student)}
+                </p>
+                <p className="font-mono text-xs text-gray-400 dark:text-slate-500">
+                  {student.phone || '—'}
+                </p>
+              </div>
+              <span className="shrink-0 text-sm font-bold text-orange-500">{studentXp(student)} XP</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function GroupCard({ group, teacher, students, studentsFailed, isOpen, onToggle, onEdit, onDelete }) {
+  const meta = [group.schedule && `🕒 ${group.schedule}`, group.room && `🚪 ${group.room}`]
+    .filter(Boolean)
+    .join('  ·  ');
+
+  return (
+    <div className="rounded-xl border border-gray-100 dark:border-slate-700">
+      <div className="flex items-start justify-between gap-3 p-4">
+        <div className="min-w-0 flex-1">
+          {/* Guruh nomi, badge va strelka — bitta bosiladigan sarlavha */}
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={isOpen}
+            className="flex w-full items-center gap-2 text-left"
+          >
+            <span className="truncate font-semibold text-[#1B365D] dark:text-white">{group.name}</span>
+            <span
+              title="O'quvchilar soni"
+              className="shrink-0 rounded-full bg-orange-50 px-2 py-0.5 font-mono text-xs font-semibold text-orange-600 dark:bg-orange-500/10 dark:text-orange-400"
+            >
+              👥 {studentsFailed ? '–' : students.length}
+            </span>
+            <span
+              aria-hidden="true"
+              className={`shrink-0 text-xs text-gray-400 transition-transform dark:text-slate-500 ${
+                isOpen ? 'rotate-180' : ''
+              }`}
+            >
+              ▼
+            </span>
+          </button>
+          {teacher ? (
+            <p className="mt-1 text-sm text-gray-600 dark:text-slate-300">
+              👩‍🏫 {teacher.name}
+              {teacher.subject ? ` · ${teacher.subject}` : ''}
+              {teacher.phone ? ` · ${teacher.phone}` : ''}
+            </p>
+          ) : (
+            <p className="mt-1 text-sm italic text-gray-400 dark:text-slate-500">Ustoz biriktirilmagan</p>
+          )}
+          {meta && <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">{meta}</p>}
+        </div>
+        <RowActions onEdit={onEdit} onDelete={onDelete} />
+      </div>
+      {isOpen && <StudentsPanel students={students} failed={studentsFailed} />}
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Sahifa                                                                     */
 /* -------------------------------------------------------------------------- */
@@ -255,6 +353,9 @@ function Skeletons({ n }) {
 export default function AdminGroups() {
   const [teachers, setTeachers] = useState([]);
   const [groups, setGroups] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [studentsFailed, setStudentsFailed] = useState(false);
+  const [expanded, setExpanded] = useState({}); // { [groupId]: true } — ochiq accordionlar
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -277,7 +378,7 @@ export default function AdminGroups() {
   // silent=true: o'zgarishdan keyin skeleton ko'rsatmasdan ro'yxatni jimgina yangilaydi
   const loadData = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
-    const [t, g] = await Promise.allSettled([getTeachers(), getGroups()]);
+    const [t, g, st] = await Promise.allSettled([getTeachers(), getGroups(), getStudents()]);
 
     if (t.status === 'fulfilled') setTeachers(toList(t.value));
     else console.error("Ustozlarni yuklashda xatolik:", t.reason);
@@ -285,9 +386,18 @@ export default function AdminGroups() {
     if (g.status === 'fulfilled') setGroups(toList(g.value));
     else console.error("Guruhlarni yuklashda xatolik:", g.reason);
 
+    if (st.status === 'fulfilled') {
+      setStudents(toList(st.value));
+      setStudentsFailed(false);
+    } else {
+      console.error("O'quvchilarni yuklashda xatolik:", st.reason);
+      setStudentsFailed(true);
+    }
+
     const failed = [];
     if (t.status === 'rejected') failed.push('ustozlar');
     if (g.status === 'rejected') failed.push('guruhlar');
+    if (st.status === 'rejected') failed.push("o'quvchilar");
     setError(failed.length ? `Ro'yxatni yuklab bo'lmadi: ${failed.join(', ')}. Tarmoqni tekshiring.` : null);
     setLoading(false);
   }, []);
@@ -295,6 +405,23 @@ export default function AdminGroups() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Guruh nomi (normallashtirilgan) -> shu guruhdagi o'quvchilar
+  const studentsByGroup = useMemo(() => {
+    const map = new Map();
+    students.forEach((student) => {
+      const key = normName(student?.group);
+      if (!key) return;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(student);
+    });
+    map.forEach((list) => list.sort((a, b) => studentName(a).localeCompare(studentName(b))));
+    return map;
+  }, [students]);
+
+  const studentsOf = (group) => studentsByGroup.get(normName(group?.name)) || [];
+
+  const toggleGroup = (id) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
 
   // Har bir o'zgarishdan keyin: ro'yxatlarni yangilaymiz va Dashboard'ga xabar beramiz
   async function refreshAfterChange() {
@@ -322,15 +449,39 @@ export default function AdminGroups() {
 
   async function handleGroupSubmit(payload) {
     const id = getId(groupModal.item);
+    const oldName = String(groupModal.item?.name || '').trim();
+    let notMoved = 0;
+
     setIsSubmitting(true);
     try {
       if (id) await updateGroup(id, payload);
       else await createGroup(payload);
+
+      // O'quvchilar guruhga nom orqali bog'langan: nom o'zgarsa, ularning `group` maydoni ham
+      // yangilanmasa, ular guruhdan "yo'qolib" qoladi.
+      if (id && oldName && oldName !== payload.name) {
+        const moving = studentsByGroup.get(normName(oldName)) || [];
+        const results = await Promise.allSettled(
+          moving.map((student) =>
+            updateStudent(getId(student), {
+              ...(studentName(student) && { fullName: studentName(student) }),
+              ...(student.phone && { phone: student.phone }),
+              group: payload.name,
+            })
+          )
+        );
+        notMoved = results.filter((r) => r.status === 'rejected').length;
+      }
     } finally {
       setIsSubmitting(false);
     }
+
     setGroupModal({ open: false, item: null });
-    showToast(id ? 'Guruh muvaffaqiyatli tahrirlandi!' : 'Yangi guruh muvaffaqiyatli yaratildi!');
+    if (notMoved > 0) {
+      showToast(`Guruh saqlandi, lekin ${notMoved} ta o'quvchining guruh nomi yangilanmadi`, 'error');
+    } else {
+      showToast(id ? 'Guruh muvaffaqiyatli tahrirlandi!' : 'Yangi guruh muvaffaqiyatli yaratildi!');
+    }
     await refreshAfterChange();
   }
 
@@ -362,7 +513,9 @@ export default function AdminGroups() {
   const deleteMessage = !deleting
     ? ''
     : deleting.type === 'group'
-      ? `"${deleting.item?.name}" guruhi haqiqatan ham o'chirilsinmi?`
+      ? studentsOf(deleting.item).length > 0
+        ? `"${deleting.item?.name}" guruhi haqiqatan ham o'chirilsinmi? Guruhdagi ${studentsOf(deleting.item).length} ta o'quvchi o'chirilmaydi.`
+        : `"${deleting.item?.name}" guruhi haqiqatan ham o'chirilsinmi?`
       : affectedGroups > 0
         ? `Diqqat: "${deleting.item?.name}" o'chirilsa, unga biriktirilgan ${affectedGroups} ta guruh ustozsiz qoladi. Davom etasizmi?`
         : `"${deleting.item?.name}" haqiqatan ham o'chirilsinmi?`;
@@ -430,32 +583,19 @@ export default function AdminGroups() {
             </div>
           ) : (
             groups.map((group) => {
-              const teacher = resolveTeacher(group, teachers);
-              const meta = [group.schedule && `🕒 ${group.schedule}`, group.room && `🚪 ${group.room}`]
-                .filter(Boolean)
-                .join('  ·  ');
+              const gid = getId(group);
               return (
-                <div key={getId(group)} className={itemCls}>
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-[#1B365D] dark:text-white">{group.name}</p>
-                    {teacher ? (
-                      <p className="mt-1 text-sm text-gray-600 dark:text-slate-300">
-                        👩‍🏫 {teacher.name}
-                        {teacher.subject ? ` · ${teacher.subject}` : ''}
-                        {teacher.phone ? ` · ${teacher.phone}` : ''}
-                      </p>
-                    ) : (
-                      <p className="mt-1 text-sm italic text-gray-400 dark:text-slate-500">
-                        Ustoz biriktirilmagan
-                      </p>
-                    )}
-                    {meta && <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">{meta}</p>}
-                  </div>
-                  <RowActions
-                    onEdit={() => setGroupModal({ open: true, item: group })}
-                    onDelete={() => setDeleting({ type: 'group', item: group })}
-                  />
-                </div>
+                <GroupCard
+                  key={gid}
+                  group={group}
+                  teacher={resolveTeacher(group, teachers)}
+                  students={studentsOf(group)}
+                  studentsFailed={studentsFailed}
+                  isOpen={Boolean(expanded[gid])}
+                  onToggle={() => toggleGroup(gid)}
+                  onEdit={() => setGroupModal({ open: true, item: group })}
+                  onDelete={() => setDeleting({ type: 'group', item: group })}
+                />
               );
             })
           )}
