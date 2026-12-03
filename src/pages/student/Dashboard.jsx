@@ -1,80 +1,55 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { FiUsers, FiAward } from "react-icons/fi";
-import API from "../../api"; // api.js nisbiy yo'li
+import { getStudentOverview } from "../../services/studentPortalApi";
+
+// Daraja nomi -> rang. Daraja chegaralari studentPortalApi.js dagi LEVELS da (Profil bilan umumiy).
+const TIER_STYLES = {
+  Bronze: "bg-orange-500/20 text-orange-400 border-orange-500/40",
+  Silver: "bg-slate-300/20 text-slate-300 border-slate-400/40",
+  Gold: "bg-amber-500/20 text-amber-400 border-amber-500/40",
+};
+
+const formatDate = (value) => {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+const errorText = (err) => {
+  if (err?.code === "NO_TELEGRAM_ID" || err?.code === "NOT_LINKED") return err.message;
+  return err?.response?.data?.message || "Profil ma'lumotlarini yuklab bo'lmadi";
+};
 
 export default function StudentDashboard() {
-  const [student, setStudent] = useState(null);
+  const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    const fetchStudentProfile = async () => {
-      try {
-        setLoading(true);
-        setError(null);
+  const load = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
 
-        const tg = window.Telegram?.WebApp;
-        tg?.ready();
-        tg?.expand();
+      const tg = window.Telegram?.WebApp;
+      tg?.ready();
+      tg?.expand();
 
-        const tgUser = tg?.initDataUnsafe?.user;
-        let res;
-
-        // 1-Variant: Agar Telegram WebApp orqali kirilgan bo'lsa, Telegram ID orqali olish
-        if (tgUser?.id) {
-          try {
-            res = await API.get(`/students/telegram/${tgUser.id}`);
-          } catch (e) {
-            // Agar telegram endpoint bo'lmasa, /students/me ga fallback qilamiz
-            res = await API.get("/students/me");
-          }
-        } else {
-          // 2-Variant: Standart /students/me yo'li
-          res = await API.get("/students/me");
-        }
-
-        // Backend qaytargan javob strukturasi (res.data.data yoki res.data)
-        const studentData = res.data?.data || res.data;
-        setStudent(studentData);
-      } catch (err) {
-        console.error("Profilni yuklashda xatolik:", err);
-        setError("Profil ma'lumotlarini yuklab bo'lmadi");
-
-        // Browser Dev (Localhost) va test rejimi uchun Fallback
-        if (!window.Telegram?.WebApp?.initData) {
-          setStudent({
-            fullName: "Test O'quvchi",
-            phone: "+998 (90) 000-00-00",
-            group: "Frontend React-01",
-            groupRank: 1,
-            totalStudentsInGroup: 10,
-            xp: 250,
-            transactions: [
-              { id: 1, title: "Darsdagi faollik", amount: 50, date: "Bugun", type: "plus" }
-            ]
-          });
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchStudentProfile();
+      // Profil (XP, daraja), guruhdagi o'rin va tranzaksiyalar — Profil sahifasi bilan bir xil manbadan
+      setOverview(await getStudentOverview());
+    } catch (err) {
+      console.error("Profilni yuklashda xatolik:", err);
+      setOverview(null);
+      setError(errorText(err));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const currentXP = student?.xp || 0;
-
-  // XP boyicha liga darajasini aniqlash
-  const getLeague = (xp) => {
-    if (xp >= 1000) return { name: "Diamond", nextXP: 2000, color: "bg-cyan-500/20 text-cyan-400 border-cyan-500/40" };
-    if (xp >= 500) return { name: "Gold", nextXP: 1000, color: "bg-amber-500/20 text-amber-400 border-amber-500/40" };
-    if (xp >= 200) return { name: "Silver", nextXP: 500, color: "bg-slate-300/20 text-slate-300 border-slate-400/40" };
-    return { name: "Bronze", nextXP: 200, color: "bg-orange-500/20 text-orange-400 border-orange-500/40" };
-  };
-
-  const league = getLeague(currentXP);
-  const xpNeeded = Math.max(0, league.nextXP - currentXP);
-  const progressPercent = Math.min(100, Math.round((currentXP / league.nextXP) * 100));
+  useEffect(() => {
+    load();
+  }, [load]);
 
   if (loading) {
     return (
@@ -85,6 +60,22 @@ export default function StudentDashboard() {
     );
   }
 
+  if (!overview) {
+    return (
+      <div className="min-h-[70vh] flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-sm font-medium text-red-400">{error || "Profil ma'lumotlarini yuklab bo'lmadi"}</p>
+        <button
+          onClick={load}
+          className="rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-bold text-white transition-all hover:bg-orange-600 active:scale-95"
+        >
+          Qayta urinish
+        </button>
+      </div>
+    );
+  }
+
+  const { profile, level, rank, totalInGroup, transactions } = overview;
+
   return (
     <div className="p-5 space-y-6">
       {/* Header */}
@@ -92,12 +83,12 @@ export default function StudentDashboard() {
         <div>
           <p className="text-xs text-slate-400 font-medium">Xush kelibsiz,</p>
           <h2 className="text-xl font-bold text-white tracking-tight">
-            {student?.fullName || "O'quvchi"} 👋
+            {profile.name || "O'quvchi"} 👋
           </h2>
         </div>
         <div className="flex items-center gap-3">
-          <span className={`px-3 py-1 text-xs font-bold rounded-full border ${league.color}`}>
-            {league.name}
+          <span className={`px-3 py-1 text-xs font-bold rounded-full border ${TIER_STYLES[level.tier] || TIER_STYLES.Bronze}`}>
+            {level.tier}
           </span>
         </div>
       </div>
@@ -110,9 +101,8 @@ export default function StudentDashboard() {
           </div>
           <div className="overflow-hidden">
             <p className="text-[10px] text-slate-400 font-medium uppercase">Guruh</p>
-            {/* Student modelidagi "group" yoki "groupName" ga moslash */}
             <p className="text-xs font-bold text-white truncate">
-              {student?.group || student?.groupName || "Biriktirilmagan"}
+              {profile.group || "Biriktirilmagan"}
             </p>
           </div>
         </div>
@@ -124,7 +114,13 @@ export default function StudentDashboard() {
           <div>
             <p className="text-[10px] text-slate-400 font-medium uppercase">Guruh Reytingi</p>
             <p className="text-xs font-bold text-amber-400">
-              #{student?.groupRank || "-"} <span className="text-[10px] text-slate-500">/ {student?.totalStudentsInGroup || 0} ta</span>
+              {rank ? (
+                <>
+                  #{rank} <span className="text-[10px] text-slate-500">/ {totalInGroup} ta</span>
+                </>
+              ) : (
+                "—"
+              )}
             </p>
           </div>
         </div>
@@ -139,7 +135,7 @@ export default function StudentDashboard() {
               cx="50" cy="50" r="42"
               className="text-orange-500 transition-all duration-1000 ease-out"
               strokeWidth="6"
-              strokeDasharray={`${progressPercent * 2.64} 264`}
+              strokeDasharray={`${level.progress * 2.64} 264`}
               strokeLinecap="round"
               stroke="currentColor"
               fill="transparent"
@@ -147,36 +143,44 @@ export default function StudentDashboard() {
           </svg>
 
           <div className="absolute flex flex-col items-center justify-center">
-            <span className="text-4xl font-black text-orange-500 tracking-tight">{currentXP}</span>
+            <span className="text-4xl font-black text-orange-500 tracking-tight">{level.xp}</span>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">XP BALANS</span>
           </div>
         </div>
 
-        <p className="text-xs text-slate-400 mt-4 font-medium">
-          Keyingi <span className="text-orange-400 font-bold">{league.name}</span> mukofotigacha yana{" "}
-          <span className="text-white font-extrabold">{xpNeeded} XP</span> kerak
-        </p>
+        {level.nextTier ? (
+          <p className="text-xs text-slate-400 mt-4 font-medium">
+            Keyingi <span className="text-orange-400 font-bold">{level.nextTier}</span> mukofotigacha yana{" "}
+            <span className="text-white font-extrabold">{level.remaining} XP</span> kerak
+          </p>
+        ) : (
+          <p className="text-xs text-slate-400 mt-4 font-medium">
+            Siz eng yuqori <span className="text-orange-400 font-bold">{level.tier}</span> darajasidasiz! 🏆
+          </p>
+        )}
       </div>
 
       {/* Oxirgi tranzaksiyalar tarixi */}
       <div className="space-y-3">
         <h3 className="text-sm font-bold text-slate-300">Oxirgi tranzaksiyalar</h3>
 
-        {student?.transactions && student.transactions.length > 0 ? (
+        {transactions.length > 0 ? (
           <div className="space-y-2">
-            {student.transactions.map((tx, index) => (
-              <div key={tx.id || index} className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl flex justify-between items-center">
+            {transactions.map((tx) => (
+              <div key={tx.id} className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl flex justify-between items-center">
                 <div>
                   <p className="text-xs font-bold text-white">{tx.title}</p>
-                  <p className="text-[10px] text-slate-400 font-medium">{tx.date}</p>
+                  <p className="text-[10px] text-slate-400 font-medium">{formatDate(tx.date)}</p>
                 </div>
-                <span className="text-sm font-extrabold text-emerald-400">+{tx.amount} XP</span>
+                <span className={`text-sm font-extrabold ${tx.type === "plus" ? "text-emerald-400" : "text-rose-400"}`}>
+                  {tx.type === "plus" ? "+" : ""}{tx.amount} XP
+                </span>
               </div>
             ))}
           </div>
         ) : (
           <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl text-center">
-            <p className="text-xs text-slate-500 font-medium">Tranzaksiyalar tarixi bo'sh</p>
+            <p className="text-xs text-slate-500 font-medium">Hozircha tranzaksiyalar yo'q</p>
           </div>
         )}
       </div>

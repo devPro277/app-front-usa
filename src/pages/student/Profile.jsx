@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import * as API from '../../services/api';
+import { getStudentOverview } from '../../services/studentPortalApi';
 import LeaderboardRow from '../../components/student/LeaderboardRow';
 import ThemeToggle from '../../components/ThemeToggle';
 import { FiPhone, FiUsers } from 'react-icons/fi';
@@ -8,90 +8,58 @@ const TIER_COLORS = {
   Bronze: 'text-amber-700 bg-amber-500/10 border-amber-500/20',
   Silver: 'text-slate-400 bg-slate-400/10 border-slate-400/20',
   Gold: 'text-amber-500 bg-amber-500/10 border-amber-500/20',
-  Diamond: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
-};
-
-// 💡 XP boyicha dinamik Tier (Daraja) hisoblash funksiyasi
-const calculateTier = (xp = 0) => {
-  if (xp >= 10000) return 'Diamond';
-  if (xp >= 5000) return 'Gold';
-  if (xp >= 2000) return 'Silver';
-  return 'Bronze';
 };
 
 export default function Profile() {
   const [student, setStudent] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
+  const [rank, setRank] = useState(null);
+  const [totalInGroup, setTotalInGroup] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const fetchData = async () => {
     try {
       setLoading(true);
-
-      // 1. Profil ma'lumotlarini olish (Telegram ID bilan)
       setError('');
-      let rawProfile = null;
-      const telegramId = API.getTelegramId();
-      if (!telegramId) {
-        setError("Telegram ID topilmadi. Ilovani botdagi '🚀 Web App Profil' tugmasi orqali oching.");
-      } else {
-        try {
-          const res = await API.getStudentProfile(telegramId);
-          rawProfile = res?.data?.data || res?.data || res;
-        } catch (e) {
-          console.warn("Profil API xatosi:", e);
-          setError(
-            e?.response?.status === 404
-              ? "Siz hali talaba sifatida bog'lanmagansiz. Botda telefon raqamingizni yuboring yoki admin bilan bog'laning."
-              : e?.response?.data?.message || e.message || "Profilni yuklab bo'lmadi."
-          );
-        }
-      }
 
+      // Profil, daraja, guruhdagi o'rin va reyting — "Asosiy" sahifa bilan bir xil manbadan
+      const overview = await getStudentOverview();
+
+      setStudent({
+        id: overview.profile.id,
+        fullName: overview.profile.name,
+        phone: overview.profile.phone || '',
+        group: overview.profile.group || "Noma'lum",
+        tier: overview.level.tier,
+        xp: overview.level.xp,
+      });
+      setLeaderboard(overview.leaderboard);
+      setRank(overview.rank);
+      setTotalInGroup(overview.totalInGroup);
+    } catch (e) {
+      console.warn('Profil API xatosi:', e);
+      setError(
+        e?.code === 'NO_TELEGRAM_ID'
+          ? "Telegram ID topilmadi. Ilovani botdagi '🚀 Web App Profil' tugmasi orqali oching."
+          : e?.code === 'NOT_LINKED' || e?.response?.status === 404
+            ? "Siz hali talaba sifatida bog'lanmagansiz. Botda telefon raqamingizni yuboring yoki admin bilan bog'laning."
+            : e?.response?.data?.message || e?.message || "Profilni yuklab bo'lmadi."
+      );
+
+      // Profil olinmasa ham sahifa Telegram'dagi ism bilan ochiladi
       const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
-      const userXp = Number(rawProfile?.xp ?? rawProfile?.points ?? rawProfile?.balance ?? 0);
-
-      const profileData = {
-        id: String(rawProfile?.id || rawProfile?._id || tgUser?.id || 'me'),
-        fullName:
-          rawProfile?.fullName ||
-          rawProfile?.name ||
-          (tgUser ? `${tgUser.first_name} ${tgUser.last_name || ''}`.trim() : 'Talaba'),
-        phone: rawProfile?.phone || '',
-        group: rawProfile?.group || rawProfile?.groupName || "Noma'lum",
-        // 💡 Tier qismini endi XP ga qarab dinamik hisoblaymiz:
-        tier: rawProfile?.tier || calculateTier(userXp),
-        xp: userXp,
-      };
-
-      // 2. Leaderboard ma'lumotlarini olish (Guruh bo'yicha)
-      const getBoardFn = API.getLeaderboard;
-      let boardRes = [];
-      if (typeof getBoardFn === 'function') {
-        try {
-          const res = await getBoardFn(profileData.group);
-          boardRes = res?.data?.data || res?.data || res;
-        } catch (e) {
-          console.warn("Leaderboard API xatosi:", e);
-        }
-      }
-
-      let boardData = Array.isArray(boardRes) ? boardRes : [];
-
-      // XP bo'yicha tartiblash va ID larni stringga o'girish
-      boardData = boardData
-        .map((item) => ({
-          ...item,
-          id: String(item.id || item._id),
-          xp: Number(item.xp ?? item.points ?? item.balance ?? 0),
-        }))
-        .sort((a, b) => b.xp - a.xp);
-
-      setStudent(profileData);
-      setLeaderboard(boardData);
-    } catch (err) {
-      console.error("Profil ma'lumotlarini yuklashda xatolik:", err);
+      setStudent({
+        id: String(tgUser?.id || 'me'),
+        fullName: tgUser ? `${tgUser.first_name} ${tgUser.last_name || ''}`.trim() : 'Talaba',
+        phone: '',
+        group: "Noma'lum",
+        tier: 'Bronze',
+        xp: 0,
+      });
+      setLeaderboard([]);
+      setRank(null);
+      setTotalInGroup(0);
     } finally {
       setLoading(false);
     }
@@ -112,12 +80,6 @@ export default function Profile() {
     tier: 'Bronze',
     xp: 0,
   };
-
-  const studentId = String(currentStudent.id);
-
-  // Guruhdagi o'rinni aniqlash
-  const foundIndex = leaderboard.findIndex((s) => String(s.id || s._id) === studentId);
-  const myRank = foundIndex !== -1 ? foundIndex + 1 : 0;
 
   const top3 = leaderboard.slice(0, 3);
   const rest = leaderboard.slice(3, 10);
@@ -175,7 +137,16 @@ export default function Profile() {
               Guruhdagi o'rin
             </p>
             <p className="font-mono text-lg font-bold text-amber-500 dark:text-amber-400">
-              {myRank > 0 ? `#${myRank}` : '—'}
+              {rank ? (
+                <>
+                  #{rank}{' '}
+                  <span className="text-[11px] font-medium text-gray-400 dark:text-slate-500">
+                    / {totalInGroup} ta
+                  </span>
+                </>
+              ) : (
+                '—'
+              )}
             </p>
           </div>
         </div>
