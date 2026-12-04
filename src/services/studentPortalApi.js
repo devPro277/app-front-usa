@@ -180,10 +180,10 @@ export const getStudentOverview = async () => {
   };
 };
 
-// 4. Do'kondan xarid
-// DIQQAT: backendda /api/orders route ulanmagan (server.js'da yo'q). Pastdagi 404 beradi.
-export const buyProduct = async (productId, xpCost) => {
+// 4. Do'kondan xarid: backend POST /api/products/buy (studentId = Telegram ID yoki Mongo _id, productId).
+//    Narx serverda mahsulotdan olinadi, shuning uchun xpCost yuborilmaydi (eski chaqiruvlar buzilmasligi uchun parametr qoldirilgan).
+export const buyProduct = async (productId, xpCost) => { // eslint-disable-line no-unused-vars
   const studentId = getTelegramId();
-  const res = await api.post('/orders', { studentId, productId, xpCost });
+  const res = await api.post('/products/buy', { studentId, productId });
   return res?.data || { success: true };
 };
